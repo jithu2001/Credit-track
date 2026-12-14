@@ -294,7 +294,7 @@ $(grep '^MASTER_KEY=' control.env)
 KIT_DIR=/opt/wholeflow
 PG_HOST=127.0.0.1:5432
 LISTEN=127.0.0.1:8300
-API_EXPECTED_MIGRATION=0009_lockdown.sql
+API_EXPECTED_MIGRATION=0010_company_years.sql
 EOF
 chmod 600 api.env; unset PW
 

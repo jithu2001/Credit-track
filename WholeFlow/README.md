@@ -88,7 +88,7 @@ First find which case you are in. On the client PC, look for `C:\Program Files\W
 5. **Cloud Sync page** (menu *Cloud Sync*):
    1. **Step 1 · Connect to WholeFlow**: enter the **reference key** and the **activation code**, then click **Connect**. It shows *Connected to <business>* and the plan's company limit.
    2. **Step 2**: click **Test cloud connection**. Expect OK and the business name.
-   3. **Step 3**: click **Test Tally & discover companies**, then tick the companies to sync (up to the plan's limit).
+   3. **Step 3**: click **Test Tally & discover companies**, then tick the companies to sync (up to the plan's limit). If Tally made a new company for a new financial year, do not tick it: sync the old one a last time, then click **Link to existing…** beside the new one. History, visits, sites and staff access stay, and it still counts as one company.
    4. **Step 4**: click **Save settings**.
    5. **Step 5**: click **Sync now**. The first sync uploads everything, which takes about half a minute to a few minutes per company.
    6. **Step 4** again: tick **Background synchronisation enabled** and click **Save settings**.

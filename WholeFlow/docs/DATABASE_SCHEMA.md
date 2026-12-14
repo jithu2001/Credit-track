@@ -1,6 +1,6 @@
 # Database Schema (one PostgreSQL database per business)
 
-Migrations: `db/migrations/0001_init.sql`, `0002_mobile_app.sql`, `0003_purchasing.sql`, `0004_overdue.sql`, `0005_sites_visits.sql`, `0006_small_radius.sql`, `0007_service_control.sql`, `0008_stock_minimums.sql`, `0009_lockdown.sql`, applied in that order to every business database by the WholeFlow server (`scripts/migrate.sh`, or admin app → Settings → *Update all businesses*). The WholeFlow app API (`internal/appapi`, Go) signs people in against the `auth` tables and reads and writes this schema as `authenticated` (RLS) or, for Tally PC uploads and staff management, as `service_role`. See *Privileges, migrations and data retention (migration 0009)* below.
+Migrations: `db/migrations/0001_init.sql`, `0002_mobile_app.sql`, `0003_purchasing.sql`, `0004_overdue.sql`, `0005_sites_visits.sql`, `0006_small_radius.sql`, `0007_service_control.sql`, `0008_stock_minimums.sql`, `0009_lockdown.sql`, `0010_company_years.sql`, applied in that order to every business database by the WholeFlow server (`scripts/migrate.sh`, or admin app → Settings → *Update all businesses*). The WholeFlow app API (`internal/appapi`, Go) signs people in against the `auth` tables and reads and writes this schema as `authenticated` (RLS) or, for Tally PC uploads and staff management, as `service_role`. See *Privileges, migrations and data retention (migration 0009)* below.
 
 ```
 businesses ─┬─ users (auth.users)            OWNER | STAFF
@@ -266,6 +266,16 @@ RLS policies call `current_business_id()`, `is_owner()` and `auth.uid()` as `(se
 | `sync_logs` | 180 days after `started_at` | deleted |
 
 Change a period by a new migration that redefines the function, and update this table.
+
+## Financial years (migration 0010)
+
+Migration: `db/migrations/0010_company_years.sql`. Checks: `db/tests/company_years.sql` and `internal/appapi/link_integration_test.go`. Apply it **before** deploying the API that comes with it: that API reads the new columns, and without them syncs and statements fail. Older APIs work with it.
+
+- `company_books`: the Tally companies behind a company once a new year has been linked (`starts_on`, `ends_on`; `ends_on` null = synced now). Readable by whoever sees the company.
+- `transactions.closed_book_id`, `purchases.closed_book_id`: set on rows of a closed year. Their Tally key starts with `closed:`.
+- `shops.prior_net`: net of the shop's closed vouchers. `shops.ledger_opening` (generated): the signed balance before the first voucher. Use it, not `opening_balance_amount`, for anything that adds vouchers up.
+
+`GET /companies` returns each company's `financial_years` (`label`, `from`, `to`, `current`), newest first. A year is a date range for `shops/{id}/statement`, `reports/sites` (`from`, `to`) and `reports/monthly` (`until`, `months`).
 
 ## Future backends
 

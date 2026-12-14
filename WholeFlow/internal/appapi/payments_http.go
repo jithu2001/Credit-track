@@ -49,22 +49,15 @@ func requireOwner(r *request) error {
 
 // ---------------------------------------------------------------- loading
 
+// ledger_opening is the signed balance before the first voucher we have: over
+// several linked years it is not Tally's opening balance (0010_company_years.sql).
 const shopColumns = `s.id::text, s.name, si.name, s.phone,
-	round(coalesce(s.opening_balance_amount, 0) * 100)::bigint, coalesce(s.opening_balance_type, ''),
+	round(s.ledger_opening * 100)::bigint,
 	round(coalesce(s.receivable, 0) * 100)::bigint`
 
 func scanShop(row pgx.Row) (ShopOpening, error) {
 	var s ShopOpening
-	var opening int64
-	var side string
-	err := row.Scan(&s.ID, &s.Name, &s.SiteName, &s.Phone, &opening, &side, &s.Receivable)
-	if opening < 0 {
-		opening = -opening
-	}
-	if side == "CR" {
-		opening = -opening
-	}
-	s.Opening = opening
+	err := row.Scan(&s.ID, &s.Name, &s.SiteName, &s.Phone, &s.Opening, &s.Receivable)
 	return s, err
 }
 
@@ -213,21 +206,12 @@ func (s *Server) shopPayments(r *request) (any, error) {
 		from public.shops s left join public.sites si on si.id = s.site_id
 		where s.id = $1::uuid and s.deleted_at is null`, r.PathValue("id"))
 	var sh ShopOpening
-	var opening int64
-	var side string
-	err = row.Scan(&companyID, &sh.ID, &sh.Name, &sh.SiteName, &sh.Phone, &opening, &side, &sh.Receivable)
+	err = row.Scan(&companyID, &sh.ID, &sh.Name, &sh.SiteName, &sh.Phone, &sh.Opening, &sh.Receivable)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fail(http.StatusNotFound, "NOT_FOUND", "No such shop.")
 	} else if err != nil {
 		return nil, err
 	}
-	if opening < 0 {
-		opening = -opening
-	}
-	if side == "CR" {
-		opening = -opening
-	}
-	sh.Opening = opening
 	from, err := booksFrom(r, companyID)
 	if err != nil {
 		return nil, err

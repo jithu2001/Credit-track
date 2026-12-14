@@ -156,6 +156,8 @@ func classify(op string, status int, raw []byte) error {
 		return &cloud.Error{Kind: cloud.KindAuth, Op: op, Msg: fmt.Sprintf("HTTP %d: %s", status, msg)}
 	case status == http.StatusNotFound:
 		return &cloud.Error{Kind: cloud.KindNotFound, Op: op, Msg: fmt.Sprintf("HTTP 404: %s", msg)}
+	case status == http.StatusConflict && e.Error.Message != "":
+		return &cloud.Error{Kind: cloud.KindError, Op: op, Msg: msg} // a refusal written for people
 	case status == http.StatusGatewayTimeout:
 		return &cloud.Error{Kind: cloud.KindTimeout, Op: op, Msg: msg}
 	case status >= 500:

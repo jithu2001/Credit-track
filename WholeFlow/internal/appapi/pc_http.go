@@ -23,6 +23,7 @@ import (
 //	POST /b/{slug}/api/v1/pc/authenticate            {"business_id"}
 //	POST /b/{slug}/api/v1/pc/connection              wire.Connection → {"id"}
 //	POST /b/{slug}/api/v1/pc/company                 wire.Company    → {"id"}
+//	GET  /b/{slug}/api/v1/pc/companies, POST …/pc/link/preview, POST …/pc/link   see link_http.go
 //	POST /b/{slug}/api/v1/pc/shops                   {"rows": [wire.Shop]} → {"ids": {ledger: id}}
 //	GET  /b/{slug}/api/v1/pc/shops?company=          → {"refs"}
 //	POST /b/{slug}/api/v1/pc/shops/delete            {"ids"}
@@ -199,13 +200,19 @@ func idsBy(rows []map[string]string, key string) wire.IDs {
 	return out
 }
 
+// listRefs lists a company's active rows. Purchases of closed years are left
+// out: they are history, and the sync would delete them as gone from Tally.
 func listRefs(r *request, table, keyColumn string) (any, error) {
 	company := r.URL.Query().Get("company")
 	if company == "" {
 		return nil, fail(http.StatusBadRequest, "INVALID_INPUT", "company is required.")
 	}
+	open := ""
+	if table == "purchases" {
+		open = " and closed_book_id is null"
+	}
 	rows, err := r.tx.Query(r.Context(), `select id::text, `+keyColumn+` from public.`+table+`
-		where company_id = $1::uuid and deleted_at is null order by id`, company)
+		where company_id = $1::uuid and deleted_at is null`+open+` order by id`, company)
 	if err != nil {
 		return nil, err
 	}
@@ -251,11 +258,27 @@ func (s *Server) pcAuthenticate(r *request) (any, error) {
 	return ok(), nil
 }
 
+// pcCompany upserts a Tally company, except one whose year is closed.
+func (s *Server) pcCompany(r *request) (any, error) {
+	var row wire.Company
+	if err := readPC(r, &row); err != nil {
+		return nil, err
+	}
+	if err := closedYear(r, row.TallyCompanyID); err != nil {
+		return nil, err
+	}
+	return upsertRow(r, "tally_companies", "business_id,tally_company_id", row)
+}
+
 func upsertOne[T any](r *request, table, conflict string) (any, error) {
 	var row T
 	if err := readPC(r, &row); err != nil {
 		return nil, err
 	}
+	return upsertRow(r, table, conflict, row)
+}
+
+func upsertRow[T any](r *request, table, conflict string, row T) (any, error) {
 	out, err := upsertRows(r, table, conflict, []T{row}, "id")
 	if err != nil {
 		return nil, err
@@ -287,7 +310,8 @@ func (s *Server) pcTransactionRefs(r *request) (any, error) {
 	if err := readPC(r, &in); err != nil {
 		return nil, err
 	}
-	where, args := "company_id = $1::uuid and deleted_at is null", []any{in.CompanyID}
+	// Vouchers of closed years are history, not the sync's to delete.
+	where, args := "company_id = $1::uuid and deleted_at is null and closed_book_id is null", []any{in.CompanyID}
 	if in.VoucherIDs != nil {
 		where += " and tally_voucher_id = any($2::text[])"
 		args = append(args, in.VoucherIDs)
@@ -409,9 +433,10 @@ func (s *Server) pcRoutes(mux *http.ServeMux) {
 	h("POST "+p+"connection", func(r *request) (any, error) {
 		return upsertOne[wire.Connection](r, "tally_connections", "business_id,machine_identifier")
 	})
-	h("POST "+p+"company", func(r *request) (any, error) {
-		return upsertOne[wire.Company](r, "tally_companies", "business_id,tally_company_id")
-	})
+	h("POST "+p+"company", s.pcCompany)
+	h("GET "+p+"companies", s.pcCompanies)
+	h("POST "+p+"link/preview", s.pcLinkPreview)
+	h("POST "+p+"link", s.pcLink)
 	h("POST "+p+"shops", func(r *request) (any, error) {
 		return upsertBatch[wire.Shop](r, "shops", "company_id,tally_ledger_id", "tally_ledger_id")
 	})

@@ -43,12 +43,11 @@ func (s *Server) shopStatement(r *request) (any, error) {
 
 	var companyID string
 	var opening, receivable int64
-	var side string
 	var allowed bool
-	err = r.tx.QueryRow(r.Context(), `select s.company_id::text, round(s.opening_balance_amount * 100)::bigint,
-			s.opening_balance_type, round(s.receivable * 100)::bigint, public.can_see_transactions(s.company_id)
+	err = r.tx.QueryRow(r.Context(), `select s.company_id::text, round(s.ledger_opening * 100)::bigint,
+			round(s.receivable * 100)::bigint, public.can_see_transactions(s.company_id)
 		from public.shops s where s.id = $1::uuid and s.deleted_at is null`, r.PathValue("id")).
-		Scan(&companyID, &opening, &side, &receivable, &allowed)
+		Scan(&companyID, &opening, &receivable, &allowed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fail(http.StatusNotFound, "NOT_FOUND", "No such shop.")
 	} else if err != nil {
@@ -56,12 +55,6 @@ func (s *Server) shopStatement(r *request) (any, error) {
 	}
 	if !allowed {
 		return nil, fail(http.StatusForbidden, "NO_TRANSACTIONS", "You can't see this company's transactions.")
-	}
-	if opening < 0 {
-		opening = -opening
-	}
-	if side == "CR" {
-		opening = -opening
 	}
 
 	rows, err := r.tx.Query(r.Context(), `select id::text, transaction_date, voucher_type, voucher_number, category, narration,

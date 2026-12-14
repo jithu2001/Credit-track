@@ -8,7 +8,7 @@ import (
 
 // Monthly business trend (owner only), for the owner's dashboard:
 //
-//	GET /b/{slug}/api/v1/reports/monthly?company=<id>[&months=12]
+//	GET /b/{slug}/api/v1/reports/monthly?company=<id>[&months=12][&until=YYYY-MM]
 //
 // One row per calendar month, oldest first, ending with the current month
 // (months with no vouchers are included with zeros): sales (sales vouchers,
@@ -16,6 +16,8 @@ import (
 // of shops that bought. As the current month is only partly over, also the
 // same days (1st to today's day) of last month and of the month a year ago,
 // for a fair comparison; and the shops that bought most over the window.
+// With until (a past month, e.g. the end of an earlier financial year) the
+// window ends there and, its months being complete, has no same-days figures.
 
 const (
 	defaultTrendMonths = 12
@@ -39,6 +41,15 @@ func (s *Server) monthlyReport(r *request) (any, error) {
 		}
 	}
 	this := time.Date(r.today.Year(), r.today.Month(), 1, 0, 0, 0, 0, time.UTC)
+	past := false
+	if v := r.URL.Query().Get("until"); v != "" {
+		until, err := time.Parse("2006-01", v)
+		if err != nil || until.After(this) {
+			return nil, fail(http.StatusBadRequest, "INVALID_INPUT", "until must be a month (YYYY-MM), not after this one.")
+		}
+		past = until.Before(this)
+		this = until
+	}
 	from := this.AddDate(0, 1-n, 0)
 	to := this.AddDate(0, 1, 0) // exclusive
 	ctx := r.Context()
@@ -133,13 +144,14 @@ func (s *Server) monthlyReport(r *request) (any, error) {
 			"sales": money(sales), "collections": money(collections), "purchases": money(purchases),
 		}, err
 	}
-	lastMonth, err := sameDays(this.AddDate(0, -1, 0))
-	if err != nil {
-		return nil, err
-	}
-	lastYear, err := sameDays(this.AddDate(-1, 0, 0))
-	if err != nil {
-		return nil, err
+	var lastMonth, lastYear any
+	if !past {
+		if lastMonth, err = sameDays(this.AddDate(0, -1, 0)); err != nil {
+			return nil, err
+		}
+		if lastYear, err = sameDays(this.AddDate(-1, 0, 0)); err != nil {
+			return nil, err
+		}
 	}
 
 	rows, err = r.tx.Query(ctx, `

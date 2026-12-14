@@ -454,6 +454,7 @@ async function renderSyncMain() {
           <p class="small muted">Endpoint ${esc(sync.status.tallyEndpoint)} · port from ${esc(sync.status.portSource)} · shop groups: ${esc((sync.status.shopGroups || []).join(", "))}</p></div>
         <div><p class="small muted">Tick the companies to synchronise. Only ticked companies are ever read.${s.link.connected && s.link.maxCompanies ? ` Your plan allows ${s.link.maxCompanies} compan${s.link.maxCompanies === 1 ? "y" : "ies"}.` : ""}</p><div id="companies"></div></div>
       </div>
+      <div id="linkPanel" class="form"></div>
     </section>
     <div class="grid two">
       <section class="panel form"><h2><span class="step">4</span>Sync settings</h2>
@@ -551,8 +552,10 @@ function renderSyncCompanies(discovered) {
   for (const c of cfg) if (!rows.some((r) => r.tallyId === c.tallyId)) rows.push({ tallyId: c.tallyId, name: c.name, enabled: c.enabled, open: false, info: discovered ? "not open in TallyPrime right now" : "" });
   $("#companies").innerHTML = rows.length
     ? `<table><tbody>${rows.map((r) => `<tr><td style="width:30px"><input type="checkbox" class="cmp" data-id="${esc(r.tallyId)}" data-name="${esc(r.name)}" ${r.enabled ? "checked" : ""}></td>
-        <td><strong>${esc(r.name || r.tallyId)}</strong> ${r.open ? "" : '<span class="tag warn">not open</span>'}<div class="small muted">${esc(r.tallyId)}${r.info ? " · " + esc(r.info) : ""}</div></td></tr>`).join("")}</tbody></table>`
+        <td><strong>${esc(r.name || r.tallyId)}</strong> ${r.open ? "" : '<span class="tag warn">not open</span>'}<div class="small muted">${esc(r.tallyId)}${r.info ? " · " + esc(r.info) : ""}</div></td>
+        <td style="text-align:right">${r.open && !r.enabled && sync.settings.link.connected ? `<button class="linkOpen" data-id="${esc(r.tallyId)}" data-name="${esc(r.name)}" title="This Tally company is a new financial year of a company already on WholeFlow">Link to existing…</button>` : ""}</td></tr>`).join("")}</tbody></table>`
     : `<p class="muted small">Click “Test Tally &amp; discover companies”.</p>`;
+  for (const b of document.querySelectorAll(".linkOpen")) b.onclick = () => openLink(b.dataset.id, b.dataset.name);
 }
 
 async function syncTallyTest(interactive) {

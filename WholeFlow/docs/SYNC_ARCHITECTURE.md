@@ -100,6 +100,18 @@ Excluded vouchers (optional, cancelled, post-dated) are not stored, matching how
 
 Shops are always a full snapshot: 323 ledgers is ~640 KB and 140 ms, not worth an incremental path, and it makes shop deletions trivial.
 
+## A new financial year (Split Company Data)
+
+Splitting in Tally makes a new company with a new GUID. Ticked as it is, it would become a second WholeFlow company: no staff, sites or history, and one more towards the plan. Instead it is **linked** (Cloud Sync → step 3 → *Link to existing…*): the WholeFlow company keeps its id, and the Tally company behind it changes.
+
+1. **Match** (`internal/rollover`). Certain: the same ledger GUID, or a name exactly one ledger and one shop have whose GSTINs do not contradict. A shared GSTIN, phone, alias or a similar name only *suggests* a shop, and a person decides. Suppliers and stock items match by GUID or exact name.
+2. **Link** (`POST /pc/link`, one transaction). Vouchers and bills before the new books begin become history (`closed_book_id`), which the sync neither lists nor deletes. Later ones from the old company are superseded by the new company's. Matched shops move to their new ledger; the old year's other shops are archived.
+3. **On the PC** the new company takes the old one's place in `config.json`, its cursor starts from zero, and a full sync follows.
+
+**No double counting.** Tally's new opening balance already contains last year's dues. `shops.ledger_opening = opening balance − net of the closed vouchers`, and statements, payments and overdue run from it. So opening + all vouchers is always the Tally balance, and old bills keep their own dates when ageing. If the old company was not synced after its last entries, the difference shows in the oldest opening balance; the preview lists such shops first.
+
+A closed year is refused if any PC sends it again (`YEAR_CLOSED`), so corrections made later in the old Tally company do not reach WholeFlow. Only a later year can be linked, and there is no undo besides a backup.
+
 ## Never deleting because Tally is offline
 
 Deletions (always soft: `deleted_at`) happen only inside a company step that successfully read the relevant data from Tally. A refused connection, a timeout, a malformed response or a closed company all abort the step before any diff is computed. `TestTallyUnavailableKeepsCloudData` asserts that a run during an outage leaves every cloud count unchanged and keeps the last successful sync time and cursor.

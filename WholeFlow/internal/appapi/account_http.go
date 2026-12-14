@@ -4,13 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"time"
 )
 
 // The signed-in user and the business around them (owner and staff):
 //
 //	GET /b/{slug}/api/v1/me                      {"user": users row | null, "business_name"}
 //	GET /b/{slug}/api/v1/me/access               the caller's own company assignments (staff)
-//	GET /b/{slug}/api/v1/companies               the companies the caller may see
+//	GET /b/{slug}/api/v1/companies               the companies the caller may see, with their financial years
 //	GET /b/{slug}/api/v1/companies/{id}/areas    distinct Tally areas of its active shops
 //	GET /b/{slug}/api/v1/service-status          {"service_status": row | null}
 //	GET /b/{slug}/api/v1/sync/connections        Tally PCs (owner; others get none)
@@ -57,11 +58,29 @@ func (s *Server) myAccess(r *request) (any, error) {
 }
 
 func (s *Server) companies(r *request) (any, error) {
-	rows, err := jsonRows(r, `select id, company_name, sync_status, last_sync_at from public.tally_companies order by company_name, id`)
+	// The first voucher dates the oldest financial year. Staff who may not
+	// see transactions get none, and so only the current year.
+	rows, err := r.tx.Query(r.Context(), `select c.id::text, c.company_name, c.sync_status, c.last_sync_at, c.financial_year_from,
+			(select min(t.transaction_date) from public.transactions t where t.company_id = c.id and t.deleted_at is null)
+		from public.tally_companies c order by c.company_name, c.id`)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"companies": rows}, nil
+	defer rows.Close()
+	list := []map[string]any{}
+	for rows.Next() {
+		var id, name, status string
+		var lastSync, yearFrom, first *time.Time
+		if err := rows.Scan(&id, &name, &status, &lastSync, &yearFrom, &first); err != nil {
+			return nil, err
+		}
+		list = append(list, map[string]any{"id": id, "company_name": name, "sync_status": status, "last_sync_at": optTime(lastSync),
+			"financial_years": financialYears(yearFrom, first, r.today)})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return map[string]any{"companies": list}, nil
 }
 
 func (s *Server) companyAreas(r *request) (any, error) {
