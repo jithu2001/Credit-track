@@ -1,10 +1,18 @@
 {
   "companies": [
     {
-      "id": "c0000000-0000-0000-0000-00000000a001",
       "company_name": "API Co",
-      "sync_status": "PENDING",
-      "last_sync_at": null
+      "financial_years": [
+        {
+          "label": "2026-27",
+          "from": "2026-04-01",
+          "to": "2027-03-31",
+          "current": true
+        }
+      ],
+      "id": "c0000000-0000-0000-0000-00000000a001",
+      "last_sync_at": null,
+      "sync_status": "PENDING"
     }
   ]
 }
