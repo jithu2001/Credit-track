@@ -53,8 +53,20 @@ const (
 	RunRevoked = "revoked" // this PC's key was revoked; needs a new activation code
 )
 
-// Failed reports whether the run should count towards backoff.
-func (r *RunResult) Failed() bool { return r.Status == "failed" || r.Status == "partial" }
+// Failed reports whether the run should count towards backoff. A company
+// that is merely not open in TallyPrime is not retried sooner: that would
+// only repeat the other companies' reads (and load Tally) more often.
+func (r *RunResult) Failed() bool {
+	if r.Status != "failed" && r.Status != "partial" {
+		return false
+	}
+	for _, c := range r.Companies {
+		if c.Status != StatusSynced && c.Status != StatusNotOpen {
+			return true
+		}
+	}
+	return len(r.Companies) == 0
+}
 
 type CompanyResult struct {
 	TallyID      string    `json:"tallyId"`
@@ -409,8 +421,10 @@ func (e *Engine) syncCompany(ctx context.Context, prov cloud.Provider, set Setti
 		switch {
 		case cursor == 0:
 			cr.Mode = "full"
-		case set.Sync.FullReadDue(lastReconcile, e.now()):
+		case set.Sync.FullReadDue(latest(lastReconcile, prev.LastFullReadTryAt), e.now()):
 			cr.Mode = "reconcile"
+			tried := e.now()
+			e.State.UpdateCompany(tc.GUID, func(c *CompanyState) { c.LastFullReadTryAt = &tried })
 		default:
 			cr.Mode = "incremental"
 		}

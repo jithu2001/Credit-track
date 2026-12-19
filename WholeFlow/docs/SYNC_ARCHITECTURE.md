@@ -90,7 +90,7 @@ Modes per company:
 |---|---|---|---|
 | `full` | cursor = 0 (first sync, or state.json lost) | all vouchers | everything not in the snapshot |
 | `incremental` | normal | vouchers with `AlterID > cursor` | entries of touched vouchers that no longer hit a shop |
-| `reconcile` | once a day, at the first run from `reconcileHour` (local time, default 13 = 1 pm) and within 8 hours of it; after 3 days without one, at the next run. A new shop does not trigger it: its older history arrives with the next one | all vouchers (TallyPrime stops responding while it builds this export: ~11 s for 5,909 vouchers) | vouchers Tally no longer lists; also heals gaps (ledgers that became shops, unparsed amounts) |
+| `reconcile` | once a day, at the first run from `reconcileHour` (local time, default 13 = 1 pm) and within 8 hours of it; after 3 days without one, at the next run. A new shop does not trigger it: its older history arrives with the next one. One that fails (e.g. `TALLY_TIMEOUT`) is not re-sent on the quick retries: the company syncs incrementally and the full read waits for the next window | all vouchers (TallyPrime stops responding while it builds this export: ~11 s for 5,909 vouchers) | vouchers Tally no longer lists; also heals gaps (ledgers that became shops, unparsed amounts) |
 
 Purchase bills follow the same daily rule. The app runs below normal CPU priority on Windows, with a 384 MB soft memory limit (`GOMEMLIMIT` overrides it), and hands memory back to Windows after every run: the daily full read peaks near 200 MB, between runs it is ~20 MB.
 
@@ -121,7 +121,7 @@ Deletions (always soft: `deleted_at`) happen only inside a company step that suc
 `Scheduler.Run` loops forever:
 
 - Runs immediately at start, then waits `SYNC_INTERVAL_SECONDS` (default 300).
-- After a failed or partial run it waits 30 s, then 60 s, then 5 min (never longer than the normal interval), and returns to the normal interval after the next success.
+- After a failed or partial run it waits 30 s, then 60 s, then 5 min (never longer than the normal interval), and returns to the normal interval after the next success. A company that is only not open in TallyPrime does not count as a failure here: retrying sooner would only load Tally with the other companies' reads.
 - `TriggerNow` (UI "Sync now", CLI `sync`) wakes it early and also works while background sync is disabled, which is how the initial sync is run before enabling automation.
 - While disabled it idles, polling settings every 5 s.
 

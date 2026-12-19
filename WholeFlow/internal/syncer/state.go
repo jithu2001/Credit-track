@@ -47,8 +47,12 @@ type CompanyState struct {
 	LastError           string     `json:"lastError,omitempty"`
 	VoucherCursor       int64      `json:"voucherCursor"` // highest Tally AlterID synced
 	LastFullReconcileAt *time.Time `json:"lastFullReconcileAt,omitempty"`
-	ShopCount           int        `json:"shopCount"`
-	TransactionCount    int        `json:"transactionCount"`
+	// When the daily full read was last started, finished or not: a failed
+	// one (e.g. Tally timed out) waits for the next day's window instead of
+	// being re-sent on every retry while Tally is still busy with it.
+	LastFullReadTryAt *time.Time `json:"lastFullReadTryAt,omitempty"`
+	ShopCount         int        `json:"shopCount"`
+	TransactionCount  int        `json:"transactionCount"`
 
 	// Suppliers, stock items and purchase bills (see purchasing.go).
 	SupplierCount           int        `json:"supplierCount,omitempty"`
@@ -56,6 +60,7 @@ type CompanyState struct {
 	PurchaseCount           int        `json:"purchaseCount,omitempty"`
 	PurchaseCursor          int64      `json:"purchaseCursor,omitempty"` // highest AlterID of a purchase voucher synced
 	LastPurchaseReconcileAt *time.Time `json:"lastPurchaseReconcileAt,omitempty"`
+	LastPurchaseFullTryAt   *time.Time `json:"lastPurchaseFullTryAt,omitempty"` // as LastFullReadTryAt
 	// Warnings lists the secondary steps that failed in the last run.
 	Warnings []string `json:"warnings,omitempty"`
 }

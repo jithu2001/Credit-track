@@ -401,6 +401,49 @@ func TestTallyTimeout(t *testing.T) {
 	mustCounts(t, h.store, 0, 0)
 }
 
+// A daily full read that times out (Tally still busy building it) must not be
+// sent again on the next, quick retry: the company keeps syncing
+// incrementally, and the full read waits for the next day's window.
+func TestFailedFullReadWaitsForNextWindow(t *testing.T) {
+	h := newHarness(t, sampleCompany("A", "Co A"))
+	h.engine = h.newEngine(h.fake.service(t, 50*time.Millisecond))
+	mustStatus(t, h.run(), "success") // first sync: full read
+
+	h.clock = h.clock.Add(25 * time.Hour) // next day, inside the window: full read due
+	h.fake.edit(func() { h.fake.slowFull = 300 * time.Millisecond })
+	res := h.run()
+	if cr := res.Companies[0]; cr.Mode != "reconcile" || cr.Status != StatusTallyOffline || !res.Failed() {
+		t.Fatalf("full read should time out: %+v", res)
+	}
+
+	h.clock = h.clock.Add(time.Minute) // the backoff retry
+	res = h.run()
+	if cr := res.Companies[0]; cr.Mode != "incremental" || cr.Status != StatusSynced {
+		t.Fatalf("retry must not resend the full read: %+v", cr)
+	}
+
+	h.fake.edit(func() { h.fake.slowFull = 0 })
+	h.clock = h.clock.Add(24 * time.Hour) // the next day's window
+	if cr := h.run().Companies[0]; cr.Mode != "reconcile" || cr.Status != StatusSynced {
+		t.Fatalf("full read should run again in the next window: %+v", cr)
+	}
+}
+
+// Companies that are only closed in Tally don't speed up the retries.
+func TestNotOpenCompanyDoesNotCountAsFailure(t *testing.T) {
+	r := &RunResult{Status: "partial", Companies: []CompanyResult{{Status: StatusSynced}, {Status: StatusNotOpen}}}
+	if r.Failed() {
+		t.Fatal("a closed company alone must not trigger backoff")
+	}
+	r.Companies = append(r.Companies, CompanyResult{Status: StatusTallyOffline})
+	if !r.Failed() {
+		t.Fatal("a real failure must still trigger backoff")
+	}
+	if !(&RunResult{Status: "failed"}).Failed() {
+		t.Fatal("a run that failed before any company must still trigger backoff")
+	}
+}
+
 func TestCloudUnavailable(t *testing.T) {
 	h := newHarness(t, sampleCompany("A", "Co A"))
 	mustStatus(t, h.run(), "success")

@@ -79,8 +79,10 @@ func (e *Engine) syncPurchasing(ctx context.Context, prov cloud.Provider, set Se
 		switch {
 		case prev.PurchaseCursor == 0:
 			mode = "full"
-		case set.Sync.FullReadDue(prev.LastPurchaseReconcileAt, e.now()):
+		case set.Sync.FullReadDue(latest(prev.LastPurchaseReconcileAt, prev.LastPurchaseFullTryAt), e.now()):
 			mode = "reconcile"
+			tried := e.now()
+			e.State.UpdateCompany(tc.GUID, func(c *CompanyState) { c.LastPurchaseFullTryAt = &tried })
 		}
 		st, cursor, active, err := e.syncPurchases(ctx, pp, set, tc, cloudID, mode, prev.PurchaseCursor, supplierIDByName, itemIDByName, &res)
 		if err != nil {

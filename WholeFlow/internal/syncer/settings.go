@@ -18,7 +18,7 @@ import (
 )
 
 // Version of the sync service, reported to the cloud and the status page.
-const Version = "0.6.1"
+const Version = "0.6.3"
 
 const (
 	// ProviderWholeFlow is the WholeFlow server, connected with a reference
@@ -130,6 +130,16 @@ func (s SyncSettings) FullReadDue(last *time.Time, now time.Time) bool {
 		start = start.AddDate(0, 0, -1)
 	}
 	return last.Before(start) && now.Sub(start) < ReconcileWindow
+}
+
+// latest is the later of two times (nil = never). FullReadDue gets the later
+// of the last full read and the last attempt, so a full read that failed is
+// not retried until the next window (or ReconcileMaxGap after the attempt).
+func latest(a, b *time.Time) *time.Time {
+	if a == nil || (b != nil && b.After(*a)) {
+		return b
+	}
+	return a
 }
 
 type CompanySetting struct {

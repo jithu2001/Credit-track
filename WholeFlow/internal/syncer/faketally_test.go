@@ -27,6 +27,7 @@ type fakeTally struct {
 	companies []*fakeCompany
 	down      bool          // refuse connections (simulated by closing the server)
 	delay     time.Duration // respond slowly (timeouts)
+	slowFull  time.Duration // respond slowly only to a full voucher read (no AlterID filter)
 	requests  map[string]int
 	srv       *httptest.Server
 	addr      string
@@ -83,6 +84,9 @@ func (f *fakeTally) handle(w http.ResponseWriter, r *http.Request) {
 	req := string(body)
 	f.mu.Lock()
 	delay := f.delay
+	if strings.Contains(req, "<TYPE>Voucher</TYPE>") && !strings.Contains(req, "$AlterID") {
+		delay += f.slowFull
+	}
 	f.mu.Unlock()
 	if delay > 0 {
 		time.Sleep(delay)
